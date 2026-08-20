@@ -1,0 +1,152 @@
+---
+title: "How Billion-Dollar Disasters Are Growing in the U.S"
+author: "Floris Irakoze"
+output:
+  pdf_document:
+    latex_engine: xelatex
+  html_document: default
+---
+
+
+Billion-dollar weather disasters are happening more often and causing more damage across the U.S. This project looks at data from 1980 to 2024 to see how these events have changed over time.Each year’s data comes in a separate file, so I write a function to read and clean them. I combine all the files into one dataset. Then I make two graphs: one shows the number of disasters by type each year, and the other shows the total cost of the disasters each year.The goal is to find out if certain types of disasters—like hurricanes, storms, or wildfires—are becoming more frequent or more expensive. By understanding these trends, we can get a clearer picture of how extreme weather is affecting the country and what risks are growing.
+
+
+
+I start by loading the necessary libraries and setting up parameters in R.
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+library(tidyverse)
+library(lubridate)
+library(readr)
+library(dplyr)
+library(stringr)
+```
+
+The data comes from the National Oceanic and Atmospheric Administration (NOAA), specifically from their Billion-Dollar Weather and Climate Disasters database.This dataset includes major weather and climate events in the U.S. that caused at least \$1 billion in damages, adjusted for inflation. Each CSV file represents one year and includes details about each disaster, such as the name, type, start and end dates, and the total cost adjusted for inflation.
+
+
+
+I make a list of all the .csv files in the "data" folder and save their full paths in a variable called `paths`. I use this list later to load and combine the data from each file.
+
+
+```{r}
+paths <- list.files(
+  path       = "data",
+  pattern    = "[.]csv$",
+  full.names = TRUE
+)
+```
+
+
+Next, I make a function that reads one disaster data file. It gets the year, fixes the column formats, and returns a clean dataset.
+
+```{r}
+read_disaster_data <- function(path) {
+  year <- str_extract(path, "\\d{4}") %>% as.integer()
+  df <- read_csv(path, skip = 2, show_col_types = FALSE)
+  
+  if (!all(c("Name", "Begin Date", "End Date", "Disaster", "CPI-Adjusted Cost") %in% names(df))) {
+    warning(paste("Skipping file (missing columns):", path))
+    return(tibble())
+  }
+  
+  df %>%
+    mutate(
+      `Begin Date` = as.Date(`Begin Date`, format = "%m/%d/%Y"),
+      `End Date`   = as.Date(`End Date`,   format = "%m/%d/%Y"),
+      Duration     = `End Date` - `Begin Date`,
+      Year         = year,
+      Name         = str_remove(Name, ".*:\\s*")
+    ) %>%
+    select(Name, Disaster, `Begin Date`, `End Date`, Duration, Year, `CPI-Adjusted Cost`)
+
+}
+```
+
+I use the function on each file path to read the data. Then, I combine all the datasets into one big data frame and start exploring the dataset.
+
+```{r}
+disasters_all <- map_dfr(paths, read_disaster_data)
+```
+
+
+I save the cleaned and combined data to a new CSV file so I can use it later. Before creating any charts, I looked at the overall data to get a quick understanding. I counted the total number of disasters, found the five most common types, and listed the five years with the highest total costs. This helps show what kinds of disasters happen most often and which years were hit the hardest.
+
+
+```{r}
+write_csv(disasters_all, "billion_dollar_disasters_clean.csv")
+```
+
+```{r}
+nrow(disasters_all)
+```
+
+Top 5 most frequent disaster types:
+```{r}
+disasters_all %>%
+  count(Disaster, sort = TRUE) %>%
+  head(5)
+
+```
+
+Top 5 costliest years (total CPI-adjusted cost):
+
+
+```{r}
+disasters_all %>%
+  group_by(Year) %>%
+  summarise(total_cost = sum(`CPI-Adjusted Cost`, na.rm = TRUE)) %>%
+  arrange(desc(total_cost)) %>%
+  head(5)
+
+```
+
+
+I make a horizontal bar chart. It shows how many disasters of each type happened each year
+
+```{r}
+ggplot(disasters_all, aes(x = factor(Year), fill = Disaster)) +
+  geom_bar(position = "dodge") + 
+  labs(
+    title = "Number of Disasters by Type and Year",
+    x = "Year",
+    y = "Number of Disasters",
+    fill = "Disaster Type"
+  ) +
+  coord_flip() +
+  theme_minimal()
+```
+
+This bar graph shows how many billion-dollar disasters happened each year in the U.S. from 1980 to 2024, broken down by type. You can see that disasters have become more common over time. Hurricanes, severe storms, and wildfires, especially, are happening more often in recent years, confirming the summary I got above. The chart also shows that the kinds of disasters causing the most damage are changing.
+
+I make a line chart. It shows the total cost of all disasters each year, adjusted for inflation.
+
+```{r}
+cost_by_year <- disasters_all %>%
+  group_by(Year) %>%
+  summarise(total_cost = sum(`CPI-Adjusted Cost`, na.rm = TRUE))
+
+ggplot(cost_by_year, aes(x = Year, y = total_cost)) +
+  geom_line(color = "navy") +  
+  geom_point() +
+  labs(
+    title = "Total CPI-Adjusted Cost of Disasters by Year",
+    x = "Year",
+    y = "Total Cost (in Billions USD)"
+  ) +
+  theme_minimal()
+```
+
+This line graph shows how much billion-dollar disasters cost each year in the U.S., adjusted for inflation, from 1980 to 2024. Some years cost a lot more—usually; for example, 2005 and 2017 were very expensive. Overall, the costs are going up, which means these disasters are happening more often and causing more damage over time.
+
+
+To conclude, this data shows that big weather disasters in the U.S. are happening more often and costing more money over time. Storms are the most common, and events like hurricanes and wildfires are also becoming more frequent.
+
+Some years stand out because of major disasters.The numbers suggest that these kinds of disasters are getting worse.It is clear that bad weather is causing more problems than it used to, and it’s something worth paying attention to.
+
+
+
+
+
+
